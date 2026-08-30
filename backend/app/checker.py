@@ -34,7 +34,7 @@ def check_single_monitor(db: Session, monitor: Monitor):
             is_up=monitor.is_up,
             response_time_ms=response_time,
             status_code=response.status_code,
-            checked_at=datetime.utcnow()
+            checked_at=datetime.utcnow(),
         )
     except Exception as e:
         monitor.is_up = False
@@ -45,7 +45,7 @@ def check_single_monitor(db: Session, monitor: Monitor):
             monitor_id=monitor.id,
             is_up=False,
             error=str(e)[:200],
-            checked_at=datetime.utcnow()
+            checked_at=datetime.utcnow(),
         )
 
     db.add(log)

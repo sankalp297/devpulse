@@ -204,6 +204,176 @@ resource "aws_ecs_service" "app" {
 
   depends_on = [aws_lb_listener.http]
 }
+# ========== DEV Environment ==========
+resource "aws_lb_target_group" "dev" {
+  name        = "devpulse-dev-tg"
+  port        = 8000
+  protocol    = "HTTP"
+  vpc_id      = module.vpc.vpc_id
+  target_type = "ip"
+
+  health_check {
+    path                = "/health"
+    healthy_threshold   = 2
+    unhealthy_threshold = 3
+    interval            = 30
+  }
+}
+
+resource "aws_ecs_task_definition" "dev" {
+  family                   = "devpulse-dev"
+  network_mode             = "awsvpc"
+  requires_compatibilities = ["FARGATE"]
+  cpu                      = "256"
+  memory                   = "512"
+  execution_role_arn       = aws_iam_role.ecs_task_execution.arn
+
+  container_definitions = jsonencode([{
+    name  = "devpulse"
+    image = "${aws_ecr_repository.devpulse.repository_url}:dev"
+    portMappings = [{
+      containerPort = 8000
+      protocol      = "tcp"
+    }]
+    environment = [{
+      name  = "ENV"
+      value = "dev"
+    }]
+    logConfiguration = {
+      logDriver = "awslogs"
+      options = {
+        "awslogs-group"         = "/ecs/devpulse-dev"
+        "awslogs-region"        = "ap-south-1"
+        "awslogs-stream-prefix" = "ecs"
+        "awslogs-create-group"  = "true"
+      }
+    }
+  }])
+}
+
+resource "aws_ecs_service" "dev" {
+  name            = "devpulse-dev"
+  cluster         = aws_ecs_cluster.main.id
+  task_definition = aws_ecs_task_definition.dev.arn
+  desired_count   = 1
+  launch_type     = "FARGATE"
+
+  network_configuration {
+    subnets          = module.vpc.private_subnets
+    security_groups  = [aws_security_group.ecs.id]
+    assign_public_ip = false
+  }
+
+  load_balancer {
+    target_group_arn = aws_lb_target_group.dev.arn
+    container_name   = "devpulse"
+    container_port   = 8000
+  }
+
+  depends_on = [aws_lb_listener.http]
+}
+
+# ========== STAGING Environment ==========
+resource "aws_lb_target_group" "staging" {
+  name        = "devpulse-staging-tg"
+  port        = 8000
+  protocol    = "HTTP"
+  vpc_id      = module.vpc.vpc_id
+  target_type = "ip"
+
+  health_check {
+    path                = "/health"
+    healthy_threshold   = 2
+    unhealthy_threshold = 3
+    interval            = 30
+  }
+}
+
+resource "aws_ecs_task_definition" "staging" {
+  family                   = "devpulse-staging"
+  network_mode             = "awsvpc"
+  requires_compatibilities = ["FARGATE"]
+  cpu                      = "256"
+  memory                   = "512"
+  execution_role_arn       = aws_iam_role.ecs_task_execution.arn
+
+  container_definitions = jsonencode([{
+    name  = "devpulse"
+    image = "${aws_ecr_repository.devpulse.repository_url}:staging"
+    portMappings = [{
+      containerPort = 8000
+      protocol      = "tcp"
+    }]
+    environment = [{
+      name  = "ENV"
+      value = "staging"
+    }]
+    logConfiguration = {
+      logDriver = "awslogs"
+      options = {
+        "awslogs-group"         = "/ecs/devpulse-staging"
+        "awslogs-region"        = "ap-south-1"
+        "awslogs-stream-prefix" = "ecs"
+        "awslogs-create-group"  = "true"
+      }
+    }
+  }])
+}
+
+resource "aws_ecs_service" "staging" {
+  name            = "devpulse-staging"
+  cluster         = aws_ecs_cluster.main.id
+  task_definition = aws_ecs_task_definition.staging.arn
+  desired_count   = 1
+  launch_type     = "FARGATE"
+
+  network_configuration {
+    subnets          = module.vpc.private_subnets
+    security_groups  = [aws_security_group.ecs.id]
+    assign_public_ip = false
+  }
+
+  load_balancer {
+    target_group_arn = aws_lb_target_group.staging.arn
+    container_name   = "devpulse"
+    container_port   = 8000
+  }
+
+  depends_on = [aws_lb_listener.http]
+}
+
+# ========== ALB Routing Rules ==========
+resource "aws_lb_listener_rule" "dev" {
+  listener_arn = aws_lb_listener.http.arn
+  priority     = 10
+
+  action {
+    type             = "forward"
+    target_group_arn = aws_lb_target_group.dev.arn
+  }
+
+  condition {
+    host_header {
+      values = ["dev.devpulse.co.in"]
+    }
+  }
+}
+
+resource "aws_lb_listener_rule" "staging" {
+  listener_arn = aws_lb_listener.http.arn
+  priority     = 20
+
+  action {
+    type             = "forward"
+    target_group_arn = aws_lb_target_group.staging.arn
+  }
+
+  condition {
+    host_header {
+      values = ["staging.devpulse.co.in"]
+    }
+  }
+}
 
 # ========== Outputs ==========
 output "ecr_url" {
@@ -212,4 +382,16 @@ output "ecr_url" {
 
 output "alb_url" {
   value = "http://${aws_lb.main.dns_name}"
+}
+
+output "prod_url" {
+  value = "http://www.devpulse.co.in"
+}
+
+output "dev_url" {
+  value = "http://dev.devpulse.co.in"
+}
+
+output "staging_url" {
+  value = "http://staging.devpulse.co.in"
 }
