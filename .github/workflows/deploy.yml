@@ -1,0 +1,79 @@
+name: DevPulse CI/CD
+
+on:
+  push:
+    branches: [main, dev, staging]
+
+env:
+  AWS_REGION: ap-south-1
+  ECR_REGISTRY: 515517431159.dkr.ecr.ap-south-1.amazonaws.com
+  IMAGE_NAME: devpulse
+
+jobs:
+  build-and-test:
+    name: Build & Test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install and lint
+        run: |
+          pip install -r backend/requirements.txt
+          pip install black flake8
+          black --check backend/app/
+
+      - name: Build Docker image
+        run: docker build -t $IMAGE_NAME:test backend/
+
+  deploy:
+    name: Deploy to ${{ github.ref_name }}
+    needs: build-and-test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set environment
+        run: |
+          if [ "${{ github.ref_name }}" = "main" ]; then
+            echo "TAG=latest" >> $GITHUB_ENV
+            echo "SERVICE=devpulse-service" >> $GITHUB_ENV
+            echo "ENV_NAME=prod" >> $GITHUB_ENV
+          elif [ "${{ github.ref_name }}" = "staging" ]; then
+            echo "TAG=staging" >> $GITHUB_ENV
+            echo "SERVICE=devpulse-staging" >> $GITHUB_ENV
+            echo "ENV_NAME=staging" >> $GITHUB_ENV
+          else
+            echo "TAG=dev" >> $GITHUB_ENV
+            echo "SERVICE=devpulse-dev" >> $GITHUB_ENV
+            echo "ENV_NAME=dev" >> $GITHUB_ENV
+          fi
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Login to ECR
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Build and push
+        run: |
+          docker build -t $ECR_REGISTRY/$IMAGE_NAME:$TAG backend/
+          docker push $ECR_REGISTRY/$IMAGE_NAME:$TAG
+
+      - name: Deploy to ECS
+        run: |
+          aws ecs update-service --cluster devpulse-cluster --service $SERVICE --force-new-deployment --region $AWS_REGION
+
+      - name: Wait for deployment
+        run: |
+          echo "Deploying to $ENV_NAME..."
+          aws ecs wait services-stable --cluster devpulse-cluster --services $SERVICE --region $AWS_REGION
+          echo "✅ Deployed to $ENV_NAME successfully!"
