@@ -5,7 +5,7 @@ from sqlalchemy.orm import sessionmaker
 
 DATABASE_URL = os.getenv(
     "DATABASE_URL",
-    "sqlite:///./devpulse.db"  # SQLite for local dev, PostgreSQL in prod
+    "sqlite:///./devpulse.db",  # SQLite for local dev, PostgreSQL in prod
 )
 # SQLite needs special args
 connect_args = {}

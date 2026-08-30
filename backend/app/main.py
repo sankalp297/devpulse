@@ -63,14 +63,16 @@ def list_monitors(db: Session = Depends(get_db)):
     monitors = db.query(Monitor).all()
     result = []
     for m in monitors:
-        result.append({
-            "id": m.id,
-            "name": m.name,
-            "url": m.url,
-            "is_up": m.is_up,
-            "response_time_ms": m.response_time_ms,
-            "last_checked": m.last_checked,
-        })
+        result.append(
+            {
+                "id": m.id,
+                "name": m.name,
+                "url": m.url,
+                "is_up": m.is_up,
+                "response_time_ms": m.response_time_ms,
+                "last_checked": m.last_checked,
+            }
+        )
     return result
 
 
