@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DevPulse — Status Page</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            background: #0a0a0a;
+            color: #e0e0e0;
+            min-height: 100vh;
+        }
+        .container { max-width: 720px; margin: 0 auto; padding: 40px 20px; }
+        header {
+            text-align: center;
+            margin-bottom: 40px;
+        }
+        h1 {
+            font-size: 28px;
+            font-weight: 700;
+            color: #ffffff;
+            margin-bottom: 8px;
+        }
+        .subtitle {
+            color: #888;
+            font-size: 14px;
+        }
+        .overall-status {
+            text-align: center;
+            padding: 20px;
+            border-radius: 12px;
+            margin-bottom: 32px;
+            font-size: 18px;
+            font-weight: 600;
+        }
+        .all-good {
+            background: rgba(16, 185, 129, 0.1);
+            border: 1px solid rgba(16, 185, 129, 0.3);
+            color: #10b981;
+        }
+        .some-down {
+            background: rgba(239, 68, 68, 0.1);
+            border: 1px solid rgba(239, 68, 68, 0.3);
+            color: #ef4444;
+        }
+        .service-list { display: flex; flex-direction: column; gap: 12px; }
+        .service-card {
+            background: #141414;
+            border: 1px solid #262626;
+            border-radius: 10px;
+            padding: 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            transition: border-color 0.2s;
+        }
+        .service-card:hover { border-color: #404040; }
+        .service-info { display: flex; align-items: center; gap: 14px; }
+        .status-dot {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            flex-shrink: 0;
+        }
+        .status-dot.up {
+            background: #10b981;
+            box-shadow: 0 0 8px rgba(16, 185, 129, 0.5);
+        }
+        .status-dot.down {
+            background: #ef4444;
+            box-shadow: 0 0 8px rgba(239, 68, 68, 0.5);
+        }
+        .service-name {
+            font-size: 16px;
+            font-weight: 500;
+            color: #ffffff;
+        }
+        .service-url {
+            font-size: 12px;
+            color: #666;
+            margin-top: 2px;
+        }
+        .service-meta {
+            text-align: right;
+        }
+        .response-time {
+            font-size: 14px;
+            color: #10b981;
+            font-weight: 500;
+        }
+        .response-time.slow { color: #f59e0b; }
+        .response-time.down { color: #ef4444; }
+        .last-checked {
+            font-size: 11px;
+            color: #555;
+            margin-top: 4px;
+        }
+        .add-section {
+            margin-top: 40px;
+            background: #141414;
+            border: 1px solid #262626;
+            border-radius: 10px;
+            padding: 24px;
+        }
+        .add-section h3 {
+            font-size: 16px;
+            margin-bottom: 16px;
+            color: #fff;
+        }
+        .form-row {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 10px;
+        }
+        input {
+            flex: 1;
+            padding: 10px 14px;
+            border-radius: 8px;
+            border: 1px solid #333;
+            background: #0a0a0a;
+            color: #fff;
+            font-size: 14px;
+            outline: none;
+        }
+        input:focus { border-color: #10b981; }
+        button {
+            padding: 10px 24px;
+            border-radius: 8px;
+            border: none;
+            background: #10b981;
+            color: #fff;
+            font-weight: 600;
+            font-size: 14px;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+        button:hover { background: #059669; }
+        .delete-btn {
+            background: none;
+            border: none;
+            color: #555;
+            cursor: pointer;
+            padding: 4px 8px;
+            font-size: 18px;
+        }
+        .delete-btn:hover { color: #ef4444; }
+        footer {
+            text-align: center;
+            margin-top: 48px;
+            padding-top: 24px;
+            border-top: 1px solid #1a1a1a;
+            color: #444;
+            font-size: 13px;
+        }
+        .loading {
+            text-align: center;
+            color: #666;
+            padding: 40px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>DevPulse</h1>
+            <p class="subtitle">Real-time service monitoring</p>
+        </header>
+
+        <div id="overall" class="overall-status all-good">
+            Loading...
+        </div>
+
+        <div id="services" class="service-list">
+            <div class="loading">Fetching status...</div>
+        </div>
+
+        <div class="add-section">
+            <h3>Add a monitor</h3>
+            <div class="form-row">
+                <input type="text" id="name" placeholder="Service name (e.g. Google)">
+                <input type="text" id="url" placeholder="URL (e.g. https://google.com)">
+                <button onclick="addMonitor()">Add</button>
+            </div>
+        </div>
+
+        <footer>
+            Powered by <strong>DevPulse</strong> — built with FastAPI, Docker, Terraform, ECS
+        </footer>
+    </div>
+
+    <script>
+        const API = window.location.origin;
+
+        async function loadMonitors() {
+            try {
+                const res = await fetch(`${API}/api/monitors`);
+                const monitors = await res.json();
+                renderMonitors(monitors);
+            } catch (e) {
+                document.getElementById('services').innerHTML =
+                    '<div class="loading">Failed to load status</div>';
+            }
+        }
+
+        function renderMonitors(monitors) {
+            const container = document.getElementById('services');
+            const overall = document.getElementById('overall');
+
+            if (monitors.length === 0) {
+                container.innerHTML = '<div class="loading">No monitors added yet. Add one below.</div>';
+                overall.className = 'overall-status all-good';
+                overall.textContent = 'No services monitored yet';
+                return;
+            }
+
+            const allUp = monitors.every(m => m.is_up);
+            const downCount = monitors.filter(m => !m.is_up).length;
+
+            overall.className = `overall-status ${allUp ? 'all-good' : 'some-down'}`;
+            overall.textContent = allUp
+                ? '✓ All systems operational'
+                : `✗ ${downCount} service${downCount > 1 ? 's' : ''} experiencing issues`;
+
+            container.innerHTML = monitors.map(m => `
+                <div class="service-card">
+                    <div class="service-info">
+                        <div class="status-dot ${m.is_up ? 'up' : 'down'}"></div>
+                        <div>
+                            <div class="service-name">${m.name}</div>
+                            <div class="service-url">${m.url}</div>
+                        </div>
+                    </div>
+                    <div style="display:flex;align-items:center;gap:12px">
+                        <div class="service-meta">
+                            <div class="response-time ${!m.is_up ? 'down' : m.response_time_ms > 1000 ? 'slow' : ''}">
+                                ${m.is_up ? Math.round(m.response_time_ms) + ' ms' : 'Down'}
+                            </div>
+                            <div class="last-checked">
+                                ${m.last_checked ? timeAgo(m.last_checked) : 'Checking...'}
+                            </div>
+                        </div>
+                        <button class="delete-btn" onclick="deleteMonitor(${m.id})" title="Remove">×</button>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function timeAgo(dateStr) {
+            const seconds = Math.floor((new Date() - new Date(dateStr)) / 1000);
+            if (seconds < 60) return 'just now';
+            if (seconds < 3600) return Math.floor(seconds / 60) + 'm ago';
+            return Math.floor(seconds / 3600) + 'h ago';
+        }
+
+        async function addMonitor() {
+            const name = document.getElementById('name').value.trim();
+            const url = document.getElementById('url').value.trim();
+            if (!name || !url) return alert('Enter both name and URL');
+
+            await fetch(`${API}/api/monitors?name=${encodeURIComponent(name)}&url=${encodeURIComponent(url)}`, {
+                method: 'POST'
+            });
+            document.getElementById('name').value = '';
+            document.getElementById('url').value = '';
+            loadMonitors();
+        }
+
+        async function deleteMonitor(id) {
+            await fetch(`${API}/api/monitors/${id}`, { method: 'DELETE' });
+            loadMonitors();
+        }
+
+        // Load on start and refresh every 30 seconds
+        loadMonitors();
+        setInterval(loadMonitors, 30000);
+    </script>
+</body>
+</html>
